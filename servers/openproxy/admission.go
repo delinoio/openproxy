@@ -214,13 +214,9 @@ func (g *gateway) admit(ctx context.Context, r *http.Request, op *call) (dispatc
 			}
 			prior := &t.Attempts[len(t.Attempts)-1]
 			prior.Status, prior.Code, prior.Next, prior.DurationMS = op.prior.Status, op.prior.Code, c.Provider, now.Sub(prior.At).Milliseconds()
-			outcome := routing.Failure
-			if prior.Status == 429 {
-				outcome = routing.Throttled
-			} else if prior.Status == 504 {
-				outcome = routing.Timeout
+			if outcome := providerOutcome(op.prior); outcome != "" {
+				s.Routing.Observe(prev, outcome, now.Sub(prior.At), now, cfg.Health)
 			}
-			s.Routing.Observe(prev, outcome, now.Sub(prior.At), now, cfg.Health)
 			s.Routing.UpdateQuota(prev, op.prior.Header, now)
 			if a.RunID != "" {
 				_ = s.Keys.Record(a.Workspace, a.RunID, keys.Event{RequestID: op.id, Kind: "fallback", At: now, Failure: prior.Code, DurationMS: prior.DurationMS})

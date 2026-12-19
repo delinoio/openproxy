@@ -311,3 +311,17 @@ func TestBudgetMonitoringWithoutLedgerThresholds(t *testing.T) {
 		}
 	}
 }
+
+func TestPreparationFailureIsNotProviderOutage(t *testing.T) {
+	f := newSettlement(t)
+	local := native.Result{Status: 503, Code: "dispatch_unavailable", Retryable: true}
+	if providerOutcome(local) != "" || providerOutcome(native.Result{Status: 503, Code: "upstream_failure"}) != routing.Failure {
+		t.Fatal("incorrect fallback health classification")
+	}
+	if err := f.finish(local); err != nil {
+		t.Fatal(err)
+	}
+	if f.s.Routing.Health(f.c).Attempts != 0 || f.s.Requests["request"].Status != "failed" {
+		t.Fatal("local failure counted against provider")
+	}
+}
