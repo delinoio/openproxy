@@ -118,6 +118,27 @@ func Estimate(body []byte, maxOutput int64, p Price) Quote {
 		switch k {
 		case "input", "prompt", "messages", "contents", "system", "systemInstruction", "system_instruction", "instructions", "query", "documents", "text", "instances", "Text":
 			scan(v, 0)
+		case "requests":
+			// A native Gemini batchEmbedContents request carries its inputs in
+			// per-item EmbedContentRequest objects. Count only the embedded
+			// content and title of each item, not its model or task selectors.
+			list, ok := v.([]any)
+			if !ok {
+				complete = false
+				continue
+			}
+			for _, entry := range list {
+				item, ok := entry.(map[string]any)
+				if !ok {
+					complete = false
+					continue
+				}
+				for _, name := range []string{"content", "title"} {
+					if child, ok := item[name]; ok {
+						scan(child, 1)
+					}
+				}
+			}
 		case "tools", "tool_choice", "functions", "response_format", "toolConfig", "tool_config":
 			raw, err := json.Marshal(v)
 			if err != nil {

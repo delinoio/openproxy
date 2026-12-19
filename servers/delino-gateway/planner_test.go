@@ -258,3 +258,18 @@ func TestPlanUnknownPriceAndDelegation(t *testing.T) {
 		t.Fatal("allowlist bypass", err)
 	}
 }
+
+func TestPlanGeminiBatchEmbedReservation(t *testing.T) {
+	s, a, q, now := plannerFixture()
+	q.Operation = "/v1beta/models/{model}:batchEmbedContents"
+	q.MaxTokens = 0
+	q.Body = []byte(`{"requests":[{"model":"models/coding","content":{"parts":[{"text":"abcdefgh"}]}},{"content":{"parts":[{"text":"abcdefgh"}]}}]}`)
+	s.space("w").Config.Providers["p"] = provider{Name: "p", Operations: []string{q.Operation}}
+	d, err := plan(s, a, q, nil, "", "id", "", nil, now)
+	if err != nil || d.Plan.Routes[0].Model != "small" || d.Quotes[0].Input != 4 || d.Quotes[0].Expected != 8 || d.Quotes[0].Maximum != 8 {
+		t.Fatalf("batch embedding quote: %+v %v", d, err)
+	}
+	if c := d.Admission.Candidates[0]; c.Cost != 8 || c.Tokens != 4 {
+		t.Fatalf("batch embedding reservation: %+v", c)
+	}
+}
