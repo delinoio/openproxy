@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -274,5 +275,29 @@ func TestUnaryFilterFinalization(t *testing.T) {
 		} else if res.Status != 403 || res.Committed || w.Body.Len() != 0 {
 			t.Fatal(mode, res)
 		}
+	}
+}
+
+func TestConnectionFailureBeforeDispatch(t *testing.T) {
+	r, q := parsed(t, "/v1/chat/completions", `{"model":"code"}`)
+	for _, cause := range []error{&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}, &net.DNSError{IsNotFound: true, Name: "provider.invalid"}} {
+		client := &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) { return nil, cause }}}
+		res := Dispatch(t.Context(), httptest.NewRecorder(), r, q, Target{BaseURL: "https://provider.invalid", Client: client})
+		if !res.Retryable || res.Uncertain || res.Committed || res.Status != 502 {
+			t.Fatal(res)
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		conn.Close()
+	}))
+	defer srv.Close()
+	res := Dispatch(t.Context(), httptest.NewRecorder(), r, q, Target{BaseURL: srv.URL})
+	if res.Retryable || !res.Uncertain {
+		t.Fatal(res)
 	}
 }
