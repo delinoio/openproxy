@@ -131,7 +131,7 @@ func Estimate(body []byte, maxOutput int64, p Price) Quote {
 			} else {
 				q.Images++
 			}
-		case "file", "audio", "video", "previous_response_id", "document":
+		case "file", "audio", "video", "previous_response_id", "document", "cachedContent", "cached_content":
 			complete = false
 		}
 	}

@@ -75,7 +75,7 @@ func TestEstimate(t *testing.T) {
 	if q2 := Estimate(req, 2, p); q2.Output != 2 || q2.Input <= q.Input {
 		t.Fatal(q2)
 	}
-	for _, body := range []string{`{"input":{"type":"input_audio","data":"..."}}`, `{"previous_response_id":"abc"}`, `not-json`} {
+	for _, body := range []string{`{"input":{"type":"input_audio","data":"..."}}`, `{"previous_response_id":"abc"}`, `{"cachedContent":"cachedContents/123","contents":[{"parts":[{"text":"Summarize"}]}]}`, `{"cached_content":"cachedContents/123","contents":["Summarize"]}`, `not-json`} {
 		if Estimate([]byte(body), 1, p).Known {
 			t.Fatal("missing quantities counted as free")
 		}
