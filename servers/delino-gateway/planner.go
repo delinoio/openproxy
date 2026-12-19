@@ -283,10 +283,12 @@ func plan(s *state, access keys.Access, q native.Request, headers http.Header, i
 		}
 		// Tokenizers can disagree. Check each cap against its own input count
 		// before ranking the survivors using the common request dimensions.
+		// The context window holds one sequence, which is a single item of an
+		// embedding batch; token quotas still reserve the whole batch.
 		if reason == "" {
 			remaining := s.Routing.Quota(c, now).Tokens
 			switch {
-			case quote.Input > math.MaxInt64-d.Request.Output || quote.Input > c.Context-d.Request.Output:
+			case quote.Input > math.MaxInt64-d.Request.Output || quote.ContextInput > c.Context-d.Request.Output:
 				reason = "context_limit"
 			case remaining != nil && *remaining < quote.Input+d.Request.Output:
 				reason = "quota_exhausted"

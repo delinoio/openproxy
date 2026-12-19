@@ -26,6 +26,10 @@ type Component struct {
 
 type Quote struct {
 	Usage
+	// ContextInput is the largest input that one model sequence must hold.
+	// It equals Input except for a batch of independent embedding inputs,
+	// where Input is the billed total and each item has its own context.
+	ContextInput      int64
 	Expected, Maximum int64
 	Known             bool
 	Components        []Component
@@ -58,6 +62,10 @@ func Estimate(body []byte, maxOutput int64, p Price) Quote {
 	}
 	complete := true
 	var text, tools, ids int64
+	// batchText and batchIDs hold the totals of every batch item; itemText
+	// and itemIDs hold the largest item, measured in estimated tokens.
+	var batchText, batchIDs, itemText, itemIDs int64
+	tokens := func(size, idCount int64) int64 { return (size+width-1)/width + idCount }
 	var scan func(any, int)
 	scan = func(v any, depth int) {
 		if depth > 64 {
@@ -133,10 +141,16 @@ func Estimate(body []byte, maxOutput int64, p Price) Quote {
 					complete = false
 					continue
 				}
+				startText, startIDs := text, ids
 				for _, name := range []string{"content", "title"} {
 					if child, ok := item[name]; ok {
 						scan(child, 1)
 					}
+				}
+				size, count := text-startText, ids-startIDs
+				batchText, batchIDs = batchText+size, batchIDs+count
+				if tokens(size, count) > tokens(itemText, itemIDs) {
+					itemText, itemIDs = size, count
 				}
 			}
 		case "tools", "tool_choice", "functions", "response_format", "toolConfig", "tool_config":
@@ -170,6 +184,12 @@ func Estimate(body []byte, maxOutput int64, p Price) Quote {
 	if ids > 0 {
 		q.Input += ids
 		q.Components = append(q.Components, Component{"token_ids", ids, Exact, "Count supplied token IDs."})
+	}
+	// The provider embeds each batch item separately, so a context window
+	// applies to the shared fields plus one item, not to the whole batch.
+	q.ContextInput = q.Input
+	if batchText > 0 || batchIDs > 0 {
+		q.ContextInput = q.Input - tokens(text, ids) + tokens(text-batchText+itemText, ids-batchIDs+itemIDs)
 	}
 	if q.Images > 0 {
 		q.Components = append(q.Components, Component{"images", q.Images, Exact, "Count image parts at the candidate image rate."})
