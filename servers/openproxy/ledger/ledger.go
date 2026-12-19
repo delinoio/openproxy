@@ -4,6 +4,7 @@ package ledger
 
 import (
 	"math"
+	"slices"
 	"time"
 )
 
@@ -58,6 +59,13 @@ func (s *State) check(r Request, c Candidate, now time.Time, ahead map[string]in
 		}
 		switch err := account.check(scope.Limits, c, now, ahead[scope.ID]); err {
 		case nil:
+			// Virtual slots already protect concurrency. Preserve dispatch order
+			// only where spending would also compete with a runnable peer.
+			l := scope.Limits
+			if ahead[scope.ID] > 0 && (l.Budget > 0 || l.Requests > 0 || l.Tokens > 0 || l.RPM > 0 || l.TPM > 0 ||
+				slices.ContainsFunc(l.Windows, func(w Window) bool { return w.Action == Block })) {
+				blocked = ErrCapacity
+			}
 		case ErrCapacity:
 			blocked = err
 		default:

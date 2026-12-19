@@ -143,3 +143,17 @@ func TestArrivalCannotSpendEarlierTicketBudget(t *testing.T) {
 	admit(t, &s, job("waiting", "", key), now, nil)
 	admit(t, &s, job("new", "", key), now, ErrBudget)
 }
+
+func TestIndependentQueueVacancies(t *testing.T) {
+	var s State
+	shared := Scope{"workspace", Limits{}}
+	a, b := Scope{"a", Limits{Concurrency: 1, Budget: 5}}, Scope{"b", Limits{Concurrency: 1, Budget: 5}}
+	for _, scope := range []Scope{a, b} {
+		admit(t, &s, job(scope.ID, "", shared, scope), now, nil)
+		admit(t, &s, job(scope.ID+"-wait", "", shared, scope), now, ErrQueued)
+	}
+	settle(t, &s, "a", 2, 0)
+	settle(t, &s, "b", 2, 0)
+	admit(t, &s, job("b-wait", "", shared, b), now, nil)
+	admit(t, &s, job("a-wait", "", shared, a), now, nil)
+}

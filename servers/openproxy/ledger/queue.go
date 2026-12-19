@@ -122,12 +122,6 @@ func (s *State) Admit(r Request, now time.Time) (int, error) {
 		ahead = s.ahead(r, position, priority, now)
 	}
 	i, err := s.choose(r, now, ahead)
-	// If more than one slot opened, still dispatch requests in
-	// order. Otherwise a later poll can consume the last shared budget
-	// before an earlier runnable ticket gets its turn.
-	if err == nil && len(ahead) > 0 {
-		err = ErrCapacity
-	}
 	if err == ErrCapacity && r.Queue.Enabled {
 		if position < len(s.Queue) {
 			s.Queue[position].Request = r.snapshot()
