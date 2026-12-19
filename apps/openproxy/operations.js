@@ -296,6 +296,38 @@ export const operations = {
   },
 };
 
+export function canAccess(action, directory) {
+  if (!directory.Users?.some((user) => user.ID === directory.Actor))
+    return false;
+  const has = (scopes, permission) =>
+    scopes?.some(({ ID }) =>
+      directory.Permissions?.[ID]?.includes(permission),
+    ) ?? false;
+  switch (action) {
+    case "session.list":
+    case "session.revoke":
+    case "oidc.link":
+      return true;
+    case "organization.create":
+    case "recover":
+      return directory.InstallationOwner === true;
+    case "team.create":
+      return has(directory.Organizations, "manage");
+    case "workspace.create":
+      return has(directory.Teams, "manage");
+    case "team.transfer":
+      return (
+        (directory.Teams || []).filter((team) => has([team], "manage_roles"))
+          .length >= 2
+      );
+    default:
+      return (
+        has(directory.Teams, "manage_roles") ||
+        has(directory.Organizations, "manage_roles")
+      );
+  }
+}
+
 export function inputFor(op, form) {
   const data = {};
   for (const [field, label, type] of op.fields) {

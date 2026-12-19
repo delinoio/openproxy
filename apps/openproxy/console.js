@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { display, execute, inputFor, operations } from "./operations.js";
+import {
+  canAccess,
+  display,
+  execute,
+  inputFor,
+  operations,
+} from "./operations.js";
 
 const $ = (selector) => document.querySelector(selector);
 function element(tag, text, css) {
@@ -613,14 +619,16 @@ async function refresh() {
     }
     workspace.value = session.Workspace;
     permissions = directory.Permissions?.[session.Workspace] || [];
-    if (!session.Workspace) {
+    if (!session.Workspace && method !== "identity.list") {
       view.replaceChildren();
       activity.textContent =
-        "No workspace access. Ask an owner to grant access, then refresh.";
+        "No workspace selected. Open Access to view your teams and available actions.";
       return;
     }
     const buttons = actions
-      .filter(can)
+      .filter((action) =>
+        method === "identity.list" ? canAccess(action, directory) : can(action),
+      )
       .map((action) => operationButton(action));
     if (buttons.length) buttons[0].className = "primary";
     $("#actions").replaceChildren(...buttons);

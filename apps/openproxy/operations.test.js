@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from "node:test";
 import assert from "node:assert/strict";
-import { display, execute, inputFor, operations } from "./operations.js";
+import {
+  canAccess,
+  display,
+  execute,
+  inputFor,
+  operations,
+} from "./operations.js";
 
 function form(action, data) {
   return inputFor(operations[action], new Map(Object.entries(data)));
@@ -99,4 +105,38 @@ test("denials preserve correlation and never echo diagnostic payloads", async (t
     assert.doesNotMatch(err.message, /private content/);
     return true;
   });
+});
+
+test("personal and scope actions are independent of workspace selection", () => {
+  const directory = {
+    Actor: "a",
+    Users: [{ ID: "a" }],
+    Workspaces: [],
+    Teams: [{ ID: "team" }],
+    Organizations: [{ ID: "org" }],
+    Permissions: { team: ["manage", "manage_roles"], org: ["view"] },
+  };
+  for (const action of [
+    "session.list",
+    "session.revoke",
+    "oidc.link",
+    "workspace.create",
+    "invite",
+  ])
+    assert.equal(canAccess(action, directory), true);
+  for (const action of [
+    "organization.create",
+    "team.create",
+    "recover",
+    "team.transfer",
+  ])
+    assert.equal(canAccess(action, directory), false);
+  directory.Permissions = { org: ["manage", "manage_roles"] };
+  assert.equal(canAccess("team.create", directory), true);
+  assert.equal(canAccess("workspace.create", directory), false);
+  assert.equal(canAccess("session.list", { ...directory, Users: [] }), false);
+  assert.equal(
+    canAccess("recover", { ...directory, InstallationOwner: true }),
+    true,
+  );
 });

@@ -16,6 +16,8 @@ Workspace operators using keyboard, screen reader, desktop or mobile.
 
 Use same-origin Connect requests. Show effective grants, decisions, usage and permitted next actions. Preserve request IDs on failures. Distinguish empty, loading, stale, denied and failed states. Apply Toss guidance and WCAG 2.2 AA.
 
+Keep Access available without a workspace. Use the signed-in account and current organization and team grants from `identity.list` for personal and scope actions.
+
 ## Storage
 
 Keep temporary secrets in memory only. Never cache authenticated responses.
