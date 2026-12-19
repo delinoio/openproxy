@@ -53,7 +53,7 @@ func TestNativeUsage(t *testing.T) {
 			t.Errorf("%s got %+v %t", body, u, ok)
 		}
 	}
-	for _, bad := range []string{`{}`, `{"usage":{"input_tokens":null}}`, `{"usage":{"cost":"no"}}`, `{"usage":{"prompt_tokens":-1}}`, `{"usage":{"input_tokens":1,"input_tokens_details":{"cached_tokens":2}}}`, `{"type":"message_delta","usage":{"output_tokens":1}}`, `{"usage":{"input_tokens":9223372036854775807,"cache_read_input_tokens":2}}`} {
+	for _, bad := range []string{`{}`, `{"usage":{"input_tokens":null}}`, `{"usage":{"cost":"no"}}`, `{"usage":{"prompt_tokens":-1}}`, `{"usage":{"input_tokens":1,"input_tokens_details":{"cached_tokens":2}}}`, `data: {"type":"message_start","message":{"usage":{"input_tokens":25,"output_tokens":1}}}`, `{"type":"message_delta","usage":{"output_tokens":1}}`, `{"usage":{"input_tokens":9223372036854775807,"cache_read_input_tokens":2}}`} {
 		if _, ok := Parse([]byte(bad)); ok {
 			t.Errorf("accepted invalid or partial usage %s", bad)
 		}

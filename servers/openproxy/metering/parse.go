@@ -29,6 +29,12 @@ func Parse(body []byte) (Usage, bool) {
 	if nested := root.nested("response"); nested != nil {
 		root = nested
 	}
+	// Anthropic starts with provisional counts. Only a merged summary
+	// can account for subsequent cumulative output deltas.
+	var event string
+	if json.Unmarshal(root["type"], &event) == nil && event == "message_start" {
+		return Usage{}, false
+	}
 	if nested := root.nested("message"); nested != nil {
 		root = nested
 	}
