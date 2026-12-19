@@ -189,6 +189,10 @@ func TestDispatchRevalidatesResourceGrants(t *testing.T) {
 				return err
 			}
 		}
+		// A file content part has no locally countable length, so its price
+		// estimate is unknown. Admit it so that the reference reaches the
+		// pre-dispatch revalidation.
+		s.space(person.Workspace).Config.AllowUnknownPrice = true
 		a, err := s.Keys.Authenticate(token, "", now)
 		if err != nil {
 			return err
@@ -208,7 +212,7 @@ func TestDispatchRevalidatesResourceGrants(t *testing.T) {
 	w := httptest.NewRecorder()
 	g.handler(http.NotFoundHandler()).ServeHTTP(w, newRequest())
 	if w.Code != 200 || requests.Load() != 1 {
-		t.Fatalf("granted reference: %d %s", w.Code, w.Header().Get("X-OpenProxy-Code"))
+		t.Fatalf("granted reference: %d %s", w.Code, w.Header().Get("X-Delino-Gateway-Code"))
 	}
 	r := newRequest()
 	op := &call{id: newID(), start: time.Now().UTC(), tags: map[string]string{}}
