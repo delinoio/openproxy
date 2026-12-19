@@ -16,6 +16,11 @@ test("mock defaults and alias order remain usable", () => {
   const steps = operations.mock.fields[1][3];
   const mock = form("mock", { Name: "mock", "Steps?": steps });
   assert.equal(mock.Mock, true);
+  assert.equal(mock.CreateOnly, true);
+  assert.deepEqual(
+    form("provider.set", { Name: "team", BaseURL: "https://example.org" }),
+    { Name: "team", BaseURL: "https://example.org", CreateOnly: true },
+  );
   assert.equal(
     JSON.parse(mock.Steps[0].Body).choices[0].message.content,
     "Hello!",

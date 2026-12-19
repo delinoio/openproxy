@@ -91,6 +91,8 @@ Each entry needs `Workspace`, unique local `Ref`, `Purpose` (`provider` for read
 | `google`    | Google Secret Manager `Project`.                                                         |
 | `azure`     | Key Vault name in `Vault`.                                                               |
 
+The console adds providers under new names only. The `provider.set` operation replaces the full provider configuration by default. Include all operations, key requirements and limits when replacing it. Set `CreateOnly` to `true` to reject an existing name.
+
 Call `credential.set` with `Name, Provider` and either `Ref` or a secret supplied privately in `Secret`. Optional `Users, Keys, Models, Limits` restrict use. Use `Account` to identify an upstream account and `QuotaGroup` for shared capacity. Inspect `credential.list` for refresh status. The gateway checks references at dispatch. A failed refresh removes the credential from consideration. Rotate by setting the same name on the same provider. `credential.revoke` removes dependent routes. Rebind them explicitly after replacement.
 
 ## Inference compatibility matrix

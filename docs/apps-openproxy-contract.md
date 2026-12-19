@@ -18,6 +18,8 @@ Use same-origin Connect requests. Show effective grants, decisions, usage and pe
 
 Keep Access available without a workspace. Use the signed-in account and current organization and team grants from `identity.list` for personal and scope actions.
 
+Send `CreateOnly: true` on both provider creation forms. The gateway checks the name in the configuration transaction so a partial form cannot replace an existing provider.
+
 ## Storage
 
 Keep temporary secrets in memory only. Never cache authenticated responses.

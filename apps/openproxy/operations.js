@@ -47,11 +47,13 @@ export const operations = {
         '[{"Status":200,"Body":"{\\"choices\\":[{\\"message\\":{\\"role\\":\\"assistant\\",\\"content\\":\\"Hello!\\"}}]}"}]',
       ],
     ],
-    build: (data) => ({ ...data, Mock: true }),
+    build: (data) => ({ ...data, Mock: true, CreateOnly: true }),
   },
   "provider.set": {
     permission: "manage_keys",
-    title: "Save provider",
+    title: "Add provider",
+    help: "Choose a new name. To replace an existing provider, use the CLI with the full configuration.",
+    build: (data) => ({ ...data, CreateOnly: true }),
     fields: [
       name,
       ["BaseURL", "Base URL", "url"],
@@ -417,9 +419,11 @@ export async function execute(session, action, input = {}, signal) {
       ? "Access denied. Ask a workspace owner for permission."
       : expired
         ? "Authentication failed. Check your details and sign in again."
-        : body.code === "invalid_argument"
-          ? "Check your input and try again."
-          : "Request failed. Check its status before retrying.";
+        : body.code === "already_exists" && action === "provider.set"
+          ? "That provider already exists. Choose a new name."
+          : body.code === "invalid_argument"
+            ? "Check your input and try again."
+            : "Request failed. Check its status before retrying.";
     throw Object.assign(Error(reason + (id ? " Request ID " + id : "")), {
       code: body.code || "failed",
     });

@@ -89,7 +89,7 @@ func managementError(id string, err error) *connect.Error {
 		code, name = connect.CodeUnauthenticated, "authentication_required"
 	case errors.Is(err, errDenied), errors.Is(err, identity.ErrDenied), errors.Is(err, keys.ErrDenied):
 		code, name = connect.CodePermissionDenied, "permission_denied"
-	case errors.Is(err, identity.ErrConflict), errors.Is(err, keys.ErrConflict), errors.Is(err, metering.ErrConflict):
+	case errors.Is(err, errProviderExists), errors.Is(err, identity.ErrConflict), errors.Is(err, keys.ErrConflict), errors.Is(err, metering.ErrConflict):
 		code, name = connect.CodeAlreadyExists, "conflict"
 	case errors.Is(err, config.ErrConfirmation):
 		code, name = connect.CodeFailedPrecondition, "preview_required"
