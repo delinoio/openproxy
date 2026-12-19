@@ -159,16 +159,23 @@ func finishRetention(s *state, t *trace, r privacy.Request, result native.Result
 // debit updates all original budget windows and the durable Hybrid outbox once.
 // Callers must roll back the enclosing transaction on any error.
 func (g *gateway) debit(s *state, t *trace, r metering.Record, billable bool, now time.Time) error {
-	first := len(s.Ledger.Alerts)
-	if err := s.Ledger.Settle(t.ID, r.MicroUSD, r.Usage.Tokens(), now); err != nil {
-		return err
-	}
-	for _, alert := range s.Ledger.Alerts[first:] {
-		percent := 100.0
-		if alert.Amount > 0 {
-			percent = 100 * float64(alert.Used) / float64(alert.Amount)
+	observe := func(scope string, period ledger.Period, used, amount int64) {
+		// Keep each period's threshold latch independent. The first charge in
+		// a new window may itself cross the threshold.
+		if period != ledger.Lifetime {
+			scope += "/" + string(period)
+			if used == r.MicroUSD {
+				s.Monitor.Notify(t.Workspace, monitor.Budget, scope, 0, now)
+			}
 		}
-		s.Monitor.Notify(t.Workspace, monitor.Budget, alert.ScopeID, percent, now)
+		percent := 100.0
+		if amount > 0 {
+			percent = 100 * float64(used) / float64(amount)
+		}
+		s.Monitor.Notify(t.Workspace, monitor.Budget, scope, percent, now)
+	}
+	if err := s.Ledger.SettleWithBudgets(t.ID, r.MicroUSD, r.Usage.Tokens(), now, observe); err != nil {
+		return err
 	}
 	t.MicroUSD, t.Tokens, t.Unsettled = r.MicroUSD, r.Usage.Tokens(), false
 	if t.Run != "" {

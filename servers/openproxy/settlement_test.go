@@ -17,6 +17,7 @@ import (
 	"github.com/delinoio/openproxy/servers/openproxy/keys"
 	"github.com/delinoio/openproxy/servers/openproxy/ledger"
 	"github.com/delinoio/openproxy/servers/openproxy/metering"
+	"github.com/delinoio/openproxy/servers/openproxy/monitor"
 	"github.com/delinoio/openproxy/servers/openproxy/native"
 	"github.com/delinoio/openproxy/servers/openproxy/privacy"
 	"github.com/delinoio/openproxy/servers/openproxy/resources"
@@ -282,5 +283,31 @@ func TestSettlementMediaAndManagedRetention(t *testing.T) {
 	}
 	if f.s.Ledger.Accounts["ws"].Used != 7 || len(f.s.Privacy.Results) != 0 {
 		t.Fatal("incorrect media settlement or retained a managed response")
+	}
+}
+
+func TestBudgetMonitoringWithoutLedgerThresholds(t *testing.T) {
+	f := newSettlement(t)
+	w := &monitor.Workspace{Config: monitor.Config{Rules: []monitor.Rule{{Name: "spend", Kind: monitor.Budget, Threshold: 80}}}, Active: map[string]bool{}}
+	f.s.Monitor.Workspaces = map[string]*monitor.Workspace{"ws": w}
+	limits := ledger.Limits{Budget: 100, Windows: []ledger.Window{{Period: ledger.Daily, Amount: 100, Reset: "00:00", TimeZone: "UTC", Action: ledger.Block}}}
+	for i, charge := range []int64{79, 2, 1, 81} {
+		at := f.now
+		if i == 3 {
+			at = at.AddDate(0, 0, 1)
+			limits.Budget = 0
+		}
+		id := []string{"below", "above", "still", "next"}[i]
+		req := ledger.Request{ID: id, Workspace: "ws", Candidates: []ledger.Candidate{{Cost: charge, Scopes: []ledger.Scope{{ID: "customer", Limits: limits}}}}}
+		if _, err := f.s.Ledger.Admit(req, at); err != nil {
+			t.Fatal(err)
+		}
+		tr := &trace{ID: id, Workspace: "ws", At: at}
+		if err := f.g.debit(&f.s, tr, metering.Record{MicroUSD: charge}, false, at); err != nil {
+			t.Fatal(err)
+		}
+		if len(w.Deliveries) != []int{0, 2, 2, 3}[i] || len(f.s.Ledger.Alerts) != 0 {
+			t.Fatal(i, w.Deliveries, f.s.Ledger.Alerts)
+		}
 	}
 }
