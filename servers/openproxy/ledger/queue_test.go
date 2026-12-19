@@ -129,3 +129,17 @@ func TestMultipleVacanciesRespectRunnableOrder(t *testing.T) {
 		t.Fatal(s.Queue)
 	}
 }
+
+func TestArrivalCannotSpendEarlierTicketBudget(t *testing.T) {
+	var s State
+	key := Scope{"key", Limits{Concurrency: 2, Budget: 6}}
+	for _, id := range []string{"one", "two"} {
+		admit(t, &s, job(id, "", key), now, nil)
+	}
+	admit(t, &s, job("waiting", "", key), now, ErrQueued)
+	settle(t, &s, "one", 2, 0)
+	settle(t, &s, "two", 2, 0)
+	admit(t, &s, job("new", "", key), now, ErrQueued)
+	admit(t, &s, job("waiting", "", key), now, nil)
+	admit(t, &s, job("new", "", key), now, ErrBudget)
+}
