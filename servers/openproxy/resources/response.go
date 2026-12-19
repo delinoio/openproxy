@@ -146,11 +146,13 @@ func (s *State) list(g Grant, q Request, account string, data map[string]any, no
 	}
 	visible := make([]any, 0, len(rows))
 	var first, last any
+	var boundary string
 	for _, row := range rows {
 		item, ok := row.(map[string]any)
 		if !ok {
 			return ErrInvalid
 		}
+		boundary, _ = item["id"].(string)
 		if err := s.item(g, q, account, item, now); err != nil {
 			if err == ErrUnavailable {
 				continue
@@ -163,9 +165,20 @@ func (s *State) list(g Grant, q Request, account string, data map[string]any, no
 		last = item["id"]
 		visible = append(visible, item)
 	}
-	// Never copy provider cursors, counts or pagination URLs from a shared
-	// account. A subsequent page must use one of the visible proxy IDs.
-	more := data["has_more"] == true && last != nil
+	// A fully filtered page can precede visible results. Keep its boundary
+	// separate from resource grants and never expose the provider's ID.
+	more := data["has_more"] == true
+	if more && last == nil {
+		if !safeID.MatchString(boundary) {
+			return ErrInvalid
+		}
+		if s.Cursors == nil {
+			s.Cursors = make(map[string]Record)
+		}
+		id := newID(q.kind, now)
+		s.Cursors[id] = Record{Workspace: g.Workspace, Key: g.Key, Account: account, Kind: q.kind, Upstream: boundary, Expires: earliest(g.Expires, now.Add(15*time.Minute))}
+		last = id
+	}
 	clear(data)
 	data["data"] = visible
 	data["object"] = "list"
@@ -221,6 +234,11 @@ func (s *State) Response(g Grant, q Request, account string, body []byte, now ti
 	}
 	if !g.valid(now) || q.workspace != g.Workspace || q.key != g.Key || account == "" || (q.Account != "" && account != q.Account) {
 		return nil, ErrUnavailable
+	}
+	for _, id := range q.cursors {
+		if c, ok := s.Cursors[id]; !ok || !c.allowed(g, now) || c.Account != account || c.Kind != q.kind {
+			return nil, ErrUnavailable
+		}
 	}
 	for _, id := range q.refs {
 		r, ok := s.Records[id]

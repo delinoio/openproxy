@@ -60,7 +60,11 @@ type Record struct {
 	OutputFile, ErrorFile             string
 }
 
-type State struct{ Records map[string]Record }
+type State struct {
+	Records map[string]Record
+	// Cursors never grant access to the resource at the page boundary.
+	Cursors map[string]Record
+}
 
 type Request struct {
 	Path, Query, Account string
@@ -69,7 +73,7 @@ type Request struct {
 	method, id           string
 	workspace, key       string
 	kind                 Kind
-	refs                 []string
+	refs, cursors        []string
 	binary               bool
 }
 
@@ -95,6 +99,11 @@ func (r Record) allowed(g Grant, now time.Time) bool {
 }
 
 func (s *State) Purge(now time.Time) {
+	for id, cursor := range s.Cursors {
+		if expired(cursor.Expires, now) {
+			delete(s.Cursors, id)
+		}
+	}
 	for id, r := range s.Records {
 		if expired(r.Expires, now) || r.Status == Expired {
 			delete(s.Records, id)
@@ -264,6 +273,16 @@ func (s *State) Prepare(g Grant, method, path, query string, body []byte, now ti
 				if ids, ok := vals[key]; ok {
 					if len(ids) != 1 {
 						return Request{}, ErrInvalid
+					}
+					if cursor, found := s.Cursors[ids[0]]; found {
+						if !cursor.allowed(g, now) || cursor.Kind != k || q.Account != "" && q.Account != cursor.Account {
+							return Request{}, ErrUnavailable
+						}
+						q.Account = cursor.Account
+						q.cursors = append(q.cursors, ids[0])
+						vals.Set(key, cursor.Upstream)
+						q.Query = vals.Encode()
+						continue
 					}
 					upstream, err := s.resolve(g, &q, k, ids[0], now)
 					if err != nil {

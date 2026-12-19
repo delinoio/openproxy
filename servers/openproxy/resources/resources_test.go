@@ -295,3 +295,46 @@ func TestVideoContinuationAndCancellation(t *testing.T) {
 		t.Fatal(cancel, err)
 	}
 }
+
+func TestFilteredPageContinuation(t *testing.T) {
+	var s State
+	create(t, &s, bob, File, "shared", "private")
+	visible := create(t, &s, alice, File, "shared", "mine")
+	page := prepare(t, &s, alice, "GET", "/v1/files", "")
+	out := result(t, &s, alice, page, "shared", `{"data":[{"id":"private"}],"has_more":true,"last_id":"private"}`)
+	cursor := out["last_id"].(string)
+	if cursor == "private" || out["has_more"] != true || len(out["data"].([]any)) != 0 {
+		t.Fatal(out)
+	}
+	raw, _ := json.Marshal(s)
+	var restored State
+	if err := json.Unmarshal(raw, &restored); err != nil {
+		t.Fatal(err)
+	}
+	s = restored
+	next, err := s.Prepare(alice, "GET", "/v1/files", "after="+cursor, nil, now)
+	if err != nil || next.Account != "shared" || next.Query != "after=private" {
+		t.Fatal(next, err)
+	}
+	if got := result(t, &s, alice, next, "shared", `{"data":[{"id":"mine"}],"has_more":false}`); got["last_id"] != visible || got["has_more"] != false {
+		t.Fatal(got)
+	}
+	for _, tc := range []struct {
+		g           Grant
+		path, query string
+	}{
+		{alice, "/v1/files/" + cursor, ""}, {alice, "/v1/batches", "after=" + cursor}, {bob, "/v1/files", "after=" + cursor}, {Grant{Workspace: "a", Key: "other"}, "/v1/files", "after=" + cursor},
+	} {
+		if _, err := s.Prepare(tc.g, "GET", tc.path, tc.query, nil, now); err != ErrUnavailable {
+			t.Fatal(tc, err)
+		}
+	}
+	later := now.Add(15 * time.Minute)
+	if _, err := s.Response(alice, next, "shared", []byte(`{"data":[]}`), later); err != ErrUnavailable {
+		t.Fatal(err)
+	}
+	s.Purge(later)
+	if len(s.Cursors) != 0 {
+		t.Fatal("expired cursor retained")
+	}
+}
