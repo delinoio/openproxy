@@ -28,6 +28,8 @@ The store locks one encrypted row per installation with `SELECT FOR UPDATE`. Sch
 
 Require an explicit database URL and installation key. Bind locally by default, terminate TLS before accepting remote clients and use a separate management identity. Resolve provider secrets locally. Deny unverified grants, missing capabilities and unpriced work by default. Mock routes stay isolated and free.
 
+The uncached gateway development task receives `OPENPROXY_STORE_*` for local store credentials referenced by name. Keep these variables out of other workspace tasks and global environment settings.
+
 ## Logging
 
 Use slog, metrics and traces with request IDs and outcome codes. Exclude bodies, tokens, secret references and upstream diagnostics.
