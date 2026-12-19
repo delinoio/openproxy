@@ -163,3 +163,25 @@ func TestServerConfiguration(t *testing.T) {
 		}
 	}
 }
+
+func TestStopAttemptsConfiguration(t *testing.T) {
+	const name = "OPENPROXY_STOP_ATTEMPTS"
+	t.Setenv(name, "")
+	if err := os.Unsetenv(name); err != nil {
+		t.Fatal(err)
+	}
+	var g gateway
+	if err := g.configureServer(t.Context()); err != nil || g.stopAttempts != 1 {
+		t.Fatal(g.stopAttempts, err)
+	}
+	t.Setenv(name, "5")
+	if err := g.configureServer(t.Context()); err != nil || g.stopAttempts != 5 {
+		t.Fatal(g.stopAttempts, err)
+	}
+	for _, v := range []string{"0", "21", ""} {
+		t.Setenv(name, v)
+		if g.configureServer(t.Context()) == nil {
+			t.Fatal("accepted invalid attempts", v)
+		}
+	}
+}

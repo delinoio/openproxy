@@ -69,6 +69,7 @@ func (g *gateway) configureServer(ctx context.Context) error {
 			*dest = d
 		}
 	}
+	g.stopAttempts = 1
 	if v, ok := os.LookupEnv("OPENPROXY_STOP_ATTEMPTS"); ok {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > 20 {
