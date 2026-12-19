@@ -338,3 +338,20 @@ func TestFilteredPageContinuation(t *testing.T) {
 		t.Fatal("expired cursor retained")
 	}
 }
+
+func TestBatchSurvivesInputDeletion(t *testing.T) {
+	var s State
+	input := create(t, &s, alice, File, "a", "raw")
+	submit := prepare(t, &s, alice, "POST", "/v1/batches", fmt.Sprintf(`{"input_file_id":%q}`, input))
+	const status = `{"id":"batch-1","input_file_id":"raw","output_file_id":"out"}`
+	batch := result(t, &s, alice, submit, "a", status)
+	s.Unavailable(prepare(t, &s, alice, "GET", "/v1/files/"+input, ""), "a", 404)
+	poll := prepare(t, &s, alice, "GET", "/v1/batches/"+batch["id"].(string), "")
+	page := prepare(t, &s, alice, "GET", "/v1/batches", "")
+	list := result(t, &s, alice, page, "a", `{"data":[`+status+`]}`)
+	for _, row := range []map[string]any{result(t, &s, alice, poll, "a", status), list["data"].([]any)[0].(map[string]any)} {
+		if row["input_file_id"] != nil || row["output_file_id"] != batch["output_file_id"] || len(s.Records) != 2 {
+			t.Fatal(row)
+		}
+	}
+}

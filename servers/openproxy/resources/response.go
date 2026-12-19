@@ -109,6 +109,16 @@ func (s *State) item(g Grant, q Request, account string, data map[string]any, no
 		return ErrUnavailable
 	}
 	if q.kind == Batch {
+		// A historical input can disappear independently of the batch.
+		// Only creation requires an active input grant.
+		if !create && data["input_file_id"] != nil {
+			file, _ := data["input_file_id"].(string)
+			if _, err := s.proxy(g, account, File, file, false, now); err == ErrUnavailable {
+				data["input_file_id"] = nil
+			} else if err != nil {
+				return err
+			}
+		}
 		// A batch may grant its derived outputs exactly once. A stale poll
 		// must not restore a file that was deleted or expired in the meantime.
 		for name, output := range map[string]*string{"output_file_id": &r.OutputFile, "error_file_id": &r.ErrorFile} {
