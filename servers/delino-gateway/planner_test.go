@@ -273,3 +273,25 @@ func TestPlanGeminiBatchEmbedReservation(t *testing.T) {
 		t.Fatalf("batch embedding reservation: %+v", c)
 	}
 }
+
+func TestPlanGeminiBatchEmbedSelectionRule(t *testing.T) {
+	s, a, q, now := plannerFixture()
+	cfg := &s.space("w").Config
+	alias := cfg.Aliases["coding"]
+	alias.Rules = []routing.Rule{{Name: "development", Model: "large", Keywords: []string{"coding"}}}
+	cfg.Aliases["coding"] = alias
+	q.Operation = "/v1beta/models/{model}:batchEmbedContents"
+	q.MaxTokens = 0
+	cfg.Providers["p"] = provider{Name: "p", Operations: []string{q.Operation}}
+	// The item model names the alias, so the rule must not match on it.
+	q.Body = []byte(`{"requests":[{"model":"models/coding","content":{"parts":[{"text":"ordinary"}]},"taskType":"RETRIEVAL_DOCUMENT"}]}`)
+	d, err := plan(s, a, q, nil, "", "id", "", nil, now)
+	if err != nil || d.Plan.Rule != "" || d.Plan.Routes[0].Model != "small" || d.Request.Text != "ordinary" {
+		t.Fatal(d, err)
+	}
+	q.Body = []byte(`{"requests":[{"content":{"parts":[{"text":"ordinary"}]}},{"model":"models/coding","content":{"parts":[{"text":"coding question"}]}}]}`)
+	d, err = plan(s, a, q, nil, "", "id", "", nil, now)
+	if err != nil || d.Plan.Rule != "development" || d.Plan.Routes[0].Model != "large" || d.Request.Complexity == 0 {
+		t.Fatal(d, err)
+	}
+}

@@ -73,6 +73,8 @@ func requirements(q native.Request) []string {
 
 // Rules inspect submitted content. An alias name, field name or tool schema
 // should not activate a keyword merely because it appears in the wire format.
+// A native Gemini batchEmbedContents body carries its content in "requests"
+// items; only their content fields are read, not their model or task selectors.
 func selectionText(body []byte) string {
 	var root any
 	if json.Unmarshal(body, &root) != nil {
@@ -90,7 +92,7 @@ func selectionText(body []byte) string {
 				walk(item)
 			}
 		case map[string]any:
-			for _, name := range []string{"messages", "content", "text", "input", "prompt", "contents", "parts", "query", "documents"} {
+			for _, name := range []string{"messages", "content", "text", "input", "prompt", "contents", "parts", "query", "documents", "requests"} {
 				if child, ok := v[name]; ok {
 					walk(child)
 				}
