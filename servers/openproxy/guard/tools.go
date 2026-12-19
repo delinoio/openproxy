@@ -148,3 +148,19 @@ func (g *inspector) checkTools(obj map[string]any) error {
 	}
 	return nil
 }
+
+func toolEnvelope(parent map[string]any, key string) bool {
+	switch key {
+	case "input":
+		return parent["type"] != "tool_use" && parent["type"] != "server_tool_use"
+	case "output":
+		return parent["type"] != "function_call_output" && parent["type"] != "custom_tool_call_output"
+	case "content":
+		return parent["type"] != "tool_result" && parent["role"] != "tool"
+	case "tools", "messages", "message", "choices", "delta", "response", "item",
+		"content_block", "candidates", "contents", "parts", "system", "instructions",
+		"session", "conversation", "tool_choice", "allowed_tools":
+		return true
+	}
+	return false
+}

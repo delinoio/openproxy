@@ -262,9 +262,15 @@ func readValue(d *json.Decoder, depth int) (any, error) {
 }
 
 func (g *inspector) walk(v any) error {
+	return g.walkValue(v, g.inspectTools)
+}
+
+// Only follow protocol envelopes for tool checks. Application data, including
+// schemas and argument objects, still passes through every content rule.
+func (g *inspector) walkValue(v any, inspectTools bool) error {
 	switch obj := v.(type) {
 	case map[string]any:
-		if g.inspectTools {
+		if inspectTools {
 			if err := g.checkTools(obj); err != nil {
 				return err
 			}
@@ -279,7 +285,7 @@ func (g *inspector) walk(v any) error {
 					return err
 				}
 				obj[k] = value
-			} else if err := g.walk(child); err != nil {
+			} else if err := g.walkValue(child, inspectTools && toolEnvelope(obj, k)); err != nil {
 				return err
 			}
 		}
@@ -291,7 +297,7 @@ func (g *inspector) walk(v any) error {
 					return err
 				}
 				obj[i] = value
-			} else if err := g.walk(child); err != nil {
+			} else if err := g.walkValue(child, inspectTools); err != nil {
 				return err
 			}
 		}

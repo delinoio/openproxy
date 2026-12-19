@@ -223,3 +223,22 @@ data: [DONE]
 		t.Fatalf("%s %v %v", out, events, err)
 	}
 }
+
+func TestToolPolicyIgnoresInertData(t *testing.T) {
+	for _, body := range []string{
+		`{"tools":[{"type":"function","function":{"name":"lookup","parameters":{"properties":{"tools":{"type":"string"}}}}}]}`,
+		`{"metadata":{"function_call":{"name":"erase"}},"response_format":{"json_schema":{"schema":{"properties":{"tools":{}}}}}}`,
+		`{"content":[{"type":"tool_use","name":"lookup","input":{"tools":"inert"}}]}`,
+		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"lookup","args":{"tools":"inert"}}}]}}]}`,
+	} {
+		if out, _, err := Request([]byte(body), denied); err != nil || string(out) != body {
+			t.Fatal(body, err)
+		}
+	}
+	if _, _, err := Request([]byte(`{"metadata":{"tools":"restricted"}}`), denied, block); err != ErrBlocked {
+		t.Fatal(err)
+	}
+	if _, _, err := Request([]byte(`{"input":[{"type":"function_call","name":"erase"}]}`), denied); err != ErrBlocked {
+		t.Fatal(err)
+	}
+}
