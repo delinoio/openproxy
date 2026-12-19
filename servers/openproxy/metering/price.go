@@ -54,6 +54,7 @@ type Usage struct {
 	Input, Output, Cached, Reasoning int64
 	Images, AudioMS, VideoMS         int64
 	ChargeUSD                        string
+	Incomplete                       bool
 }
 
 func (u Usage) valid() bool {
@@ -83,6 +84,9 @@ func Cost(u Usage, p Price) (int64, bool) {
 	}
 	if p.Free {
 		return 0, true
+	}
+	if u.Incomplete {
+		return 0, false
 	}
 	if u.Tokens() == 0 && u.Images == 0 && u.AudioMS == 0 && u.VideoMS == 0 && p.InputUSD == "" && p.OutputUSD == "" {
 		return 0, false

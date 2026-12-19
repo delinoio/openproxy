@@ -36,6 +36,7 @@ type Quote struct {
 // A zero output cap means an operation without generated tokens.
 func Estimate(body []byte, maxOutput int64, p Price) Quote {
 	var q Quote
+	q.Incomplete = true
 	if p.Validate() != nil || maxOutput < 0 || !json.Valid(body) {
 		q.Components = []Component{{"request", 0, Unavailable, "Expected a JSON request, valid rates and nonnegative output limit."}}
 		return q
@@ -78,7 +79,15 @@ func Estimate(body []byte, maxOutput int64, p Price) Quote {
 			case "image", "image_url", "input_image", "image_base64":
 				q.Images++
 				return
-			case "audio", "input_audio", "video", "input_video", "file", "input_file", "document":
+			case "input_audio":
+				audio, _ := part["input_audio"].(map[string]any)
+				if ms, ok := wavDuration(audio); ok {
+					q.AudioMS += ms
+				} else {
+					complete = false
+				}
+				return
+			case "audio", "video", "input_video", "file", "input_file", "document":
 				complete = false
 				return
 			}
@@ -144,6 +153,10 @@ func Estimate(body []byte, maxOutput int64, p Price) Quote {
 	if q.Images > 0 {
 		q.Components = append(q.Components, Component{"images", q.Images, Exact, "Count image parts at the candidate image rate."})
 	}
+	if q.AudioMS > 0 {
+		q.Components = append(q.Components, Component{"audio_ms", q.AudioMS, Exact, "Count inline PCM samples and round each duration up to milliseconds."})
+	}
+	q.Incomplete = !complete
 	if !complete {
 		q.Components = append(q.Components, Component{"attachment", 0, Unavailable, "Attachment length, content or duration requires native metering."})
 	}
@@ -155,7 +168,7 @@ func Estimate(body []byte, maxOutput int64, p Price) Quote {
 	atCap := q.Usage
 	atCap.Output = maxOutput
 	q.Maximum, capKnown = Cost(atCap, p)
-	q.Known = known && capKnown && (complete || p.Free)
+	q.Known = known && capKnown
 	if !q.Known {
 		q.Components = append(q.Components, Component{"cost", 0, Unavailable, "A rate or quantity is unavailable. Do not treat the estimate as a zero charge."})
 	}
