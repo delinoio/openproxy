@@ -36,7 +36,7 @@ Run `openproxy version` to identify the binary. Use `openproxy bootstrap EMAIL` 
 
 `OPENPROXY_URL` defaults to `http://127.0.0.1:8080`. Use an HTTPS URL for remote installations. `OPENPROXY_TOKEN` supplies the management bearer token. `OPENPROXY_WORKSPACE` selects the workspace for scoped actions. The flags `--url` and `--workspace` override the corresponding environment variables.
 
-Direct clients use Connect JSON over `POST /openproxy.v1.ManagementService/Execute`. Set `Content-Type: application/json`, `Connect-Protocol-Version: 1` and `Authorization: Bearer <management token>` for authenticated calls. The request contains an action name, workspace ID and JSON object encoded as a string. Keep each Connect message within the 16 MiB gateway request limit.
+Direct clients use Connect JSON over `POST /openproxy.v1.ManagementService/Execute`. Set `Content-Type: application/json`, `Connect-Protocol-Version: 1` and `Authorization: Bearer <management token>` for authenticated calls. The request contains an action name, workspace ID and JSON object encoded as a string. Generated clients can set the `operation` enum in place of `action`. Set only one selector. Keep each Connect message within the 16 MiB gateway request limit.
 
 ```json
 {
