@@ -217,6 +217,22 @@ func readCounter(h http.Header, unit string, now time.Time) (*int64, time.Time) 
 	return nil, time.Time{}
 }
 
+// A provider snapshot can predate concurrent local reservations. Within
+// each active window headers can tighten the remaining allowance, but
+// only expiry can replenish it. Keep a known reset if a header omits it.
+func reconcileCounter(remaining *int64, reset time.Time, observed *int64, next time.Time) (*int64, time.Time) {
+	if observed == nil {
+		return remaining, reset
+	}
+	if remaining != nil {
+		*observed = min(*remaining, *observed)
+		if !reset.IsZero() {
+			next = reset
+		}
+	}
+	return observed, next
+}
+
 func (s *State) UpdateQuota(c Candidate, h http.Header, now time.Time) {
 	requests, rr := readCounter(h, "Requests", now)
 	tokens, tr := readCounter(h, "Tokens", now)
@@ -227,12 +243,8 @@ func (s *State) UpdateQuota(c Candidate, h http.Header, now time.Time) {
 	if now.Before(q.ObservedAt) {
 		return
 	}
-	if requests != nil {
-		q.Requests, q.RequestsReset = requests, rr
-	}
-	if tokens != nil {
-		q.Tokens, q.TokensReset = tokens, tr
-	}
+	q.Requests, q.RequestsReset = reconcileCounter(q.Requests, q.RequestsReset, requests, rr)
+	q.Tokens, q.TokensReset = reconcileCounter(q.Tokens, q.TokensReset, tokens, tr)
 	q.ObservedAt = now
 	if s.Quotas == nil {
 		s.Quotas = map[string]Quota{}

@@ -117,3 +117,33 @@ func TestSharedQuotaAndHeadroom(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestQuotaHeadersCannotRefundConcurrentDispatch(t *testing.T) {
+	_, a := fixture()
+	c := a.Candidates[0]
+	var s State
+	h := http.Header{}
+	h.Set("X-Ratelimit-Remaining-Requests", "2")
+	h.Set("X-Ratelimit-Remaining-Tokens", "20")
+	h.Set("X-Ratelimit-Reset-Requests", "1m")
+	h.Set("X-Ratelimit-Reset-Tokens", "2m")
+	s.UpdateQuota(c, h, start)
+	for range 2 {
+		if err := s.Consume(c, 10, start); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.Set("X-Ratelimit-Remaining-Requests", "1")
+	h.Set("X-Ratelimit-Remaining-Tokens", "10")
+	s.UpdateQuota(c, h, start.Add(time.Second))
+	if q := s.Quota(c, start.Add(time.Second)); *q.Requests != 0 || *q.Tokens != 0 {
+		t.Fatal("reservation refunded")
+	}
+	s.UpdateQuota(c, h, start.Add(time.Minute))
+	if q := s.Quota(c, start.Add(time.Minute)); *q.Requests != 1 || *q.Tokens != 0 {
+		t.Fatal("independent resets ignored")
+	}
+	if err := s.Consume(c, 1, start.Add(time.Minute)); err == nil {
+		t.Fatal("overbooked")
+	}
+}
