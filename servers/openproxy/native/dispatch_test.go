@@ -254,3 +254,25 @@ func TestRealtimeUpstreamNormalClose(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 }
+
+func TestUnaryFilterFinalization(t *testing.T) {
+	r, q := parsed(t, "/v1/chat/completions", `{"model":"code"}`)
+	target := Target{Mock: &Step{Body: "private"}, Filter: func([]byte) ([]byte, error) { return nil, nil }}
+	for _, mode := range []string{"missing", "deny", "allow"} {
+		switch mode {
+		case "deny":
+			target.Finish = func() ([]byte, error) { return nil, ErrInvalid }
+		case "allow":
+			target.Finish = func() ([]byte, error) { return []byte("approved"), nil }
+		}
+		w := httptest.NewRecorder()
+		res := Dispatch(t.Context(), w, r, q, target)
+		if mode == "allow" {
+			if w.Body.String() != "approved" || string(res.Body) != "approved" || !res.Committed {
+				t.Fatal(res)
+			}
+		} else if res.Status != 403 || res.Committed || w.Body.Len() != 0 {
+			t.Fatal(mode, res)
+		}
+	}
+}

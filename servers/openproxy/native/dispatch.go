@@ -291,6 +291,15 @@ func Dispatch(parent context.Context, w http.ResponseWriter, r *http.Request, q 
 				return blocked()
 			}
 		}
+		if t.Finish != nil {
+			tail, err := t.Finish()
+			if err != nil {
+				return blocked()
+			}
+			body = append(body, tail...)
+		} else if t.Filter != nil && body == nil {
+			return blocked()
+		}
 		res.Body = body
 		if send(body) != nil {
 			return interrupted()
