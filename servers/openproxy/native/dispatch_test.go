@@ -176,9 +176,10 @@ func TestAnthropicUsage(t *testing.T) {
 		"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":17,\"output_tokens\":1}}}\n\n",
 		"event: ping\ndata: {\"type\": \"ping\"}\n\n",
 		"event: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":20}}\n\n",
+		"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
 	}}
 	result := Dispatch(t.Context(), httptest.NewRecorder(), r, q, Target{Mock: &step})
-	if string(result.Body) != `{"usage":{"input_tokens":17,"output_tokens":20}}` {
+	if result.Uncertain || string(result.Body) != `{"usage":{"input_tokens":17,"output_tokens":20}}` {
 		t.Fatal(string(result.Body))
 	}
 }
@@ -190,5 +191,25 @@ func TestSSEErrorAfterCommit(t *testing.T) {
 	res := Dispatch(t.Context(), w, r, q, Target{Mock: &step})
 	if !res.Committed || !res.Uncertain || res.Retryable || res.Code == "" || w.Body.String() != ": started\n\n" {
 		t.Fatal(res)
+	}
+}
+
+func TestStreamRequiresTerminalEvent(t *testing.T) {
+	for _, tc := range []struct{ path, body, terminal string }{
+		{"/v1/chat/completions", `{"model":"code","stream":true}`, "[DONE]"},
+		{"/v1/messages", `{"model":"code","stream":true}`, `{"type":"message_stop"}`},
+		{"/v1/responses", `{"model":"code","stream":true}`, `{"type":"response.completed"}`},
+		{"/v1beta/models/code:streamGenerateContent?alt=sse", `{"contents":[]}`, `{"candidates":[{"finishReason":"STOP"}]}`},
+	} {
+		r, q := parsed(t, tc.path, tc.body)
+		step := Step{Chunks: []string{"data: {\"delta\":\"hi\"}\n\n"}}
+		dispatch := func() Result { return Dispatch(t.Context(), httptest.NewRecorder(), r, q, Target{Mock: &step}) }
+		if res := dispatch(); !res.Uncertain || !res.Committed || res.Retryable || res.Status != 502 {
+			t.Fatal(tc.path, res)
+		}
+		step.Chunks = append(step.Chunks, "data: "+tc.terminal+"\n\n")
+		if res := dispatch(); res.Uncertain || !res.Committed || res.Status != 200 {
+			t.Fatal(tc.path, res)
+		}
 	}
 }

@@ -300,12 +300,14 @@ func Dispatch(parent context.Context, w http.ResponseWriter, r *http.Request, q 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Split(splitEvent)
 	scanner.Buffer(nil, 8<<20)
+	complete := false
 	for scanner.Scan() {
 		frame := scanner.Bytes()
 		if ctx.Err() != nil {
 			return interrupted()
 		}
 		payload := eventData(frame)
+		complete = complete || streamComplete(q.Path, payload)
 		if streamFailure(payload) {
 			// Native stream errors can contain echoed prompts, keys or links.
 			// Return a safe envelope before commitment, or terminate afterwards.
@@ -335,7 +337,7 @@ func Dispatch(parent context.Context, w http.ResponseWriter, r *http.Request, q 
 			return interrupted()
 		}
 	}
-	if scanner.Err() != nil || ctx.Err() != nil {
+	if scanner.Err() != nil || ctx.Err() != nil || !complete {
 		return interrupted()
 	}
 	reset(0)
@@ -432,4 +434,47 @@ func streamFailure(data []byte) bool {
 		return false
 	}
 	return frame.Type == "error" || frame.Type == "response.failed" || frame.Error != nil && string(frame.Error) != "null"
+}
+
+// An event boundary alone cannot distinguish normal completion from a
+// disconnected upstream. Check the native signal before releasing held data.
+func streamComplete(path string, payload []byte) bool {
+	switch path {
+	case "/v1/chat/completions":
+		return bytes.Equal(payload, []byte("[DONE]"))
+	case "/v1/messages", "/v1/responses":
+		var event struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(payload, &event) != nil {
+			return false
+		}
+		if path == "/v1/messages" {
+			return event.Type == "message_stop"
+		}
+		return event.Type == "response.completed" || event.Type == "response.incomplete"
+	}
+	if strings.HasSuffix(path, ":streamGenerateContent") {
+		var event struct {
+			Candidates []struct {
+				FinishReason string `json:"finishReason"`
+			} `json:"candidates"`
+			Feedback struct {
+				BlockReason string `json:"blockReason"`
+			} `json:"promptFeedback"`
+		}
+		if json.Unmarshal(payload, &event) != nil {
+			return false
+		}
+		if event.Feedback.BlockReason != "" {
+			return true
+		}
+		for _, c := range event.Candidates {
+			if c.FinishReason == "" {
+				return false
+			}
+		}
+		return len(event.Candidates) > 0
+	}
+	return true
 }
