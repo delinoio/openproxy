@@ -17,10 +17,11 @@ import (
 var start = time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
 
 func fixture() (Request, Alias) {
-	return Request{
+	req := Request{
 		Workspace: "team", Key: "vk", User: "member", ID: "request", Session: "private-session",
 		Model: "coding", IP: "192.0.2.23", Input: 5, Output: 5, Features: []string{"tools", "image"},
-	}, Alias{
+	}
+	return req, Alias{
 		Workspace: "team", Name: "coding",
 		Candidates: []Candidate{
 			{Provider: "local", Key: "k", Account: "org", Model: "small", Local: true, Context: 10, Cost: 4,
