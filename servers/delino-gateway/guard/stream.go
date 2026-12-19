@@ -216,6 +216,15 @@ func (p fragments) add(obj map[string]any) error {
 	return nil
 }
 
+// isArguments reports whether a fragment group assembles tool call arguments.
+// Check the field, because Responses argument deltas use the generic key.
+func isArguments(f field) bool {
+	if f.key == "arguments" || f.key == "partial_json" {
+		return true
+	}
+	return f.key == "delta" && strings.HasSuffix(text(f.obj, "type"), "_arguments.delta")
+}
+
 func (p fragments) call(group string, fn map[string]any) {
 	p[group+"/name"] = append(p[group+"/name"], field{fn, "name"})
 	p.collect(group+"/args", fn, "arguments")
@@ -240,7 +249,13 @@ func (p fragments) check(g *inspector) (func(), error) {
 				all.WriteString(str)
 			}
 		}
-		value, err := g.filter(all.String(), isName)
+		var value string
+		var err error
+		if isArguments(fields[0]) {
+			value, err = g.filterJSON(all.String())
+		} else {
+			value, err = g.filter(all.String(), isName)
+		}
 		if err != nil {
 			return nil, err
 		}
