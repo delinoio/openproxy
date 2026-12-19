@@ -41,7 +41,7 @@ func TestPlanAlignedQuotesAndFallback(t *testing.T) {
 	if err != nil || len(d.Plan.Routes) != 2 || d.Plan.Routes[0].Model != "small" || d.Quotes[0].Input != 2 || d.Quotes[1].Input != 8 || d.Prices[1].BytesPerToken != 1 || d.Quotes[0].Expected != 1028 || d.Quotes[0].Maximum != 2004 {
 		t.Fatalf("cost rank or quote mismatch: %+v %v", d, err)
 	}
-	if d.Admission.Candidates[0].Cost != 1028 || d.Admission.Candidates[0].Tokens != 258 {
+	if d.Admission.Candidates[0].Account == "" || d.Admission.Candidates[0].Account != d.Plan.Routes[0].Account || d.Admission.Candidates[0].Cost != 1028 || d.Admission.Candidates[0].Tokens != 258 {
 		t.Fatal(d.Admission)
 	}
 	next, err := plan(s, a, q, nil, "", "id", "", d.Plan.Routes[:1], now)

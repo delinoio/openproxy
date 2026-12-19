@@ -52,7 +52,7 @@ func newSettlement(t *testing.T) *settlementFixture {
 	if _, err := f.s.Privacy.Claim(f.retention, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Ledger.Admit(ledger.Request{ID: "request", Workspace: "ws", Candidates: []ledger.Candidate{{Cost: 5, Tokens: 3, Scopes: []ledger.Scope{{ID: "ws", Limits: ledger.Limits{Budget: 6}}, {ID: "virtual"}}}}}, now); err != nil {
+	if _, err := f.s.Ledger.Admit(ledger.Request{ID: "request", Workspace: "ws", Candidates: []ledger.Candidate{{Account: f.c.Account, Cost: 5, Tokens: 3, Scopes: []ledger.Scope{{ID: "ws", Limits: ledger.Limits{Budget: 6}}, {ID: "virtual"}}}}}, now); err != nil {
 		t.Fatal(err)
 	}
 	f.s.Requests = map[string]*trace{"request": {ID: "request", Workspace: "ws", Key: "virtual", Run: "run", Alias: "alias", Status: "running", At: now.Add(-2 * time.Second), Attempts: []attempt{{Provider: "provider", Key: "credential", At: now.Add(-time.Second)}}}}
@@ -104,6 +104,15 @@ func TestSettlementUncertainAndReconcile(t *testing.T) {
 			f := newSettlement(t)
 			switch test {
 			case "lost":
+				// Simulate recovery using only durable state, without a credential lookup.
+				raw, err := json.Marshal(f.s.Ledger)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.s.Ledger = ledger.State{}
+				if err := json.Unmarshal(raw, &f.s.Ledger); err != nil {
+					t.Fatal(err)
+				}
 				tr := f.s.Requests["request"]
 				tr.Status = "uncertain"
 				tr.Unsettled = true
@@ -140,6 +149,9 @@ func TestSettlementUncertainAndReconcile(t *testing.T) {
 			}
 			if _, err := f.g.reconcile(&f.s, "ws", input, f.now); !errors.Is(err, errDenied) {
 				t.Fatal(err)
+			}
+			if got := f.s.Usage.Records["ws"]["request"].Account; got != f.c.Account {
+				t.Fatalf("account = %q", got)
 			}
 			if a.Running != 0 || a.Reserved != 0 || a.Used != 9 || a.Tokens != 6 || f.s.Usage.Records["ws"]["request"].Basis != metering.Reported || f.s.Keys.Runs["parent"].Usage.MicroUSD != 9 {
 				t.Fatal(a)

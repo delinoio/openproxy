@@ -204,7 +204,7 @@ func (g *gateway) reconcile(s *state, ws string, raw json.RawMessage, now time.T
 	}
 	r, exists := s.Usage.Records[ws][in.ID]
 	if !exists {
-		r = metering.Record{ID: in.ID, Workspace: ws, At: t.At, Key: t.Key, Run: t.Run, Provider: t.Provider, Model: t.Model, Alias: t.Alias, Mock: t.Mock, Shadow: t.Shadow, Team: s.Identity.Workspaces[ws].Team}
+		r = metering.Record{ID: in.ID, Account: hold.Candidate.Account, Workspace: ws, At: t.At, Key: t.Key, Run: t.Run, Provider: t.Provider, Model: t.Model, Alias: t.Alias, Mock: t.Mock, Shadow: t.Shadow, Team: s.Identity.Workspaces[ws].Team}
 		if k := s.Keys.Keys[t.Key]; k != nil && k.Workspace == ws {
 			r.User = k.Owner
 		}
