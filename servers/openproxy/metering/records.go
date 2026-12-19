@@ -118,7 +118,8 @@ func (s *State) Purge(before time.Time) {
 	for workspace, statements := range s.Statements {
 		kept := statements[:0]
 		for _, st := range statements {
-			if !st.To.Before(before) {
+			// A partial period cannot establish a full statement delta.
+			if !st.From.Before(before) {
 				kept = append(kept, st)
 			}
 		}

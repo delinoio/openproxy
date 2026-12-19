@@ -160,3 +160,33 @@ func TestReconciliation(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestPurgeInvalidatesPartialStatement(t *testing.T) {
+	var s State
+	cutoff := start.Add(time.Hour)
+	for _, id := range []string{"early", "late"} {
+		r := sample(id)
+		if id == "late" {
+			r.At = cutoff
+		}
+		if err := s.Record(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st := Statement{Account: "account", Currency: "USD", From: start, To: start.Add(2 * time.Hour), MicroUSD: 40}
+	if r, err := s.reconcile("w", st, true); err != nil || *r.DeltaMicroUSD != 0 {
+		t.Fatal(r, err)
+	}
+	retained := st
+	retained.From, retained.MicroUSD = cutoff, 20
+	if _, err := s.reconcile("w", retained, true); err != nil {
+		t.Fatal(err)
+	}
+	s.Purge(cutoff)
+	if r, err := s.reconcile("w", st, false); err != nil || r.MicroUSD != 20 || r.Statement != nil || r.DeltaMicroUSD != nil {
+		t.Fatal(r, err)
+	}
+	if r, err := s.reconcile("w", retained, false); err != nil || *r.DeltaMicroUSD != 0 {
+		t.Fatal(r, err)
+	}
+}
