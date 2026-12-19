@@ -325,3 +325,22 @@ func TestPreparationFailureIsNotProviderOutage(t *testing.T) {
 		t.Fatal("local failure counted against provider")
 	}
 }
+
+func TestCachedRequestDebit(t *testing.T) {
+	f := newSettlement(t)
+	tr := f.s.Requests["request"]
+	tr.Attempts = nil
+	tr.Hit = true
+	if err := f.g.debit(&f.s, tr, metering.Record{}, false, f.now); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"run", "parent"} {
+		if got := f.s.Keys.Runs[id].Usage; got != (keys.Caps{Requests: 1}) {
+			t.Fatal(id, got)
+		}
+	}
+	events := f.s.Keys.Events["run"]
+	if len(events) != 1 || events[0].Kind != "request" || events[0].RequestID != tr.ID || len(f.s.Ledger.Active) != 0 || len(f.s.Hybrid.Windows) != 0 {
+		t.Fatal(events)
+	}
+}

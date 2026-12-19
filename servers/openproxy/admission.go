@@ -14,6 +14,7 @@ import (
 	"github.com/delinoio/openproxy/servers/openproxy/identity"
 	"github.com/delinoio/openproxy/servers/openproxy/keys"
 	"github.com/delinoio/openproxy/servers/openproxy/ledger"
+	"github.com/delinoio/openproxy/servers/openproxy/metering"
 	"github.com/delinoio/openproxy/servers/openproxy/native"
 	"github.com/delinoio/openproxy/servers/openproxy/privacy"
 	"github.com/delinoio/openproxy/servers/openproxy/resources"
@@ -183,7 +184,8 @@ func (g *gateway) admit(ctx context.Context, r *http.Request, op *call) (dispatc
 				if _, err := s.Ledger.Admit(hit, now); err != nil {
 					return err
 				}
-				if err := s.Ledger.Settle(op.id, 0, 0, now); err != nil {
+				t.DurationMS = max(0, now.Sub(t.At).Milliseconds())
+				if err := g.debit(s, t, metering.Record{}, false, now); err != nil {
 					return err
 				}
 				t.Hit, t.Status, t.Model, t.Provider = true, "completed", op.retention.Model, dec.Plan.Routes[0].Provider
