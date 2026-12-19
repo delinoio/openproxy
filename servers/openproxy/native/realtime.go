@@ -51,7 +51,11 @@ func realtime(ctx context.Context, w http.ResponseWriter, r *http.Request, q Req
 	client.SetReadLimit(16 << 20)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	done := make(chan error, 2)
+	type relayResult struct {
+		err       error
+		closePeer *websocket.Conn
+	}
+	done := make(chan relayResult, 2)
 	relay := func(src, dst *websocket.Conn, filter func([]byte) ([]byte, error), timeout time.Duration) {
 		for {
 			read, stop := ctx, func() {}
@@ -61,19 +65,14 @@ func realtime(ctx context.Context, w http.ResponseWriter, r *http.Request, q Req
 			kind, b, err := src.Read(read)
 			stop()
 			if err != nil {
-				if websocket.CloseStatus(err) == websocket.StatusNormalClosure {
-					// Complete the opposite handshake before cancellation closes the
-					// transport. Never propagate a peer-supplied reason string.
-					_ = dst.Close(websocket.StatusNormalClosure, "")
-				}
-				done <- err
+				done <- relayResult{err: err, closePeer: dst}
 				return
 			}
 			timeout = t.Idle
 			if filter != nil {
 				b, err = filter(b)
 				if err != nil {
-					done <- ErrInvalid
+					done <- relayResult{err: ErrInvalid}
 					return
 				}
 				if b == nil {
@@ -81,14 +80,20 @@ func realtime(ctx context.Context, w http.ResponseWriter, r *http.Request, q Req
 				}
 			}
 			if err := dst.Write(ctx, kind, b); err != nil {
-				done <- err
+				done <- relayResult{err: err}
 				return
 			}
 		}
 	}
 	go relay(peer, client, t.Filter, t.First)
 	go relay(client, peer, t.Input, 0)
-	err = <-done
+	first := <-done
+	err = first.err
+	// Record the initiating close before the handshake unblocks the other
+	// relay. Its resulting transport error must not replace a normal close.
+	if first.closePeer != nil && websocket.CloseStatus(err) == websocket.StatusNormalClosure {
+		_ = first.closePeer.Close(websocket.StatusNormalClosure, "")
+	}
 	cancel()
 	<-done
 	res := Result{Status: http.StatusSwitchingProtocols, Committed: true}
