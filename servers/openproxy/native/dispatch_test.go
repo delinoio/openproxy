@@ -213,3 +213,44 @@ func TestStreamRequiresTerminalEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestRealtimeUpstreamNormalClose(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = c.Close(websocket.StatusNormalClosure, "private")
+	}))
+	defer upstream.Close()
+	finished := make(chan Result, 1)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q, err := Parse(r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		finished <- Dispatch(r.Context(), w, r, q, Target{BaseURL: upstream.URL, Model: "actual", Total: 3 * time.Second})
+	}))
+	defer proxy.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, proxy.URL+"/v1/realtime?model=alias", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	_, _, err = c.Read(ctx)
+	if websocket.CloseStatus(err) != websocket.StatusNormalClosure || strings.Contains(err.Error(), "private") {
+		t.Fatal(err)
+	}
+	select {
+	case res := <-finished:
+		if res.Code != "" || !res.Committed {
+			t.Fatal(res)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+}

@@ -61,6 +61,11 @@ func realtime(ctx context.Context, w http.ResponseWriter, r *http.Request, q Req
 			kind, b, err := src.Read(read)
 			stop()
 			if err != nil {
+				if websocket.CloseStatus(err) == websocket.StatusNormalClosure {
+					// Complete the opposite handshake before cancellation closes the
+					// transport. Never propagate a peer-supplied reason string.
+					_ = dst.Close(websocket.StatusNormalClosure, "")
+				}
 				done <- err
 				return
 			}
