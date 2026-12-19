@@ -105,20 +105,37 @@ func (src billingSource) fetch(ctx context.Context, client *http.Client, from ti
 }
 
 func (g *gateway) claimBilling(s *state, now time.Time) (billingSource, metering.Statement, bool) {
+	// Select and claim in one transaction. When work backs up, an early
+	// account can become due again before later accounts get their turn.
+	var selected billingSource
+	var statement metering.Statement
+	var oldest time.Time
+	today := now.UTC().Truncate(24 * time.Hour)
 	for _, src := range g.billing {
 		sp := s.Spaces[src.Workspace]
 		if sp == nil || strings.TrimSuffix(sp.Config.Providers[src.Provider].BaseURL, "/") != "https://api.openai.com" {
 			continue
 		}
 		for day := 1; day <= src.Days; day++ {
-			from := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -day)
+			from := today.AddDate(0, 0, -day)
 			st := metering.Statement{Account: src.Provider + "/" + src.Account, Provider: src.Provider, Currency: "USD", From: from, To: from.Add(24 * time.Hour)}
-			if s.Usage.ClaimStatement(src.Workspace, st, now, time.Duration(src.IntervalMinutes)*time.Minute) {
-				return src, st, true
+			interval := time.Duration(src.IntervalMinutes) * time.Minute
+			last, due := s.Usage.StatementDue(src.Workspace, st, now, interval)
+			if !due {
+				continue
+			}
+			if last.IsZero() {
+				return src, st, s.Usage.ClaimStatement(src.Workspace, st, now, interval)
+			}
+			if oldest.IsZero() || last.Before(oldest) {
+				selected, statement, oldest = src, st, last
 			}
 		}
 	}
-	return billingSource{}, metering.Statement{}, false
+	if oldest.IsZero() {
+		return billingSource{}, metering.Statement{}, false
+	}
+	return selected, statement, s.Usage.ClaimStatement(selected.Workspace, statement, now, time.Duration(selected.IntervalMinutes)*time.Minute)
 }
 
 func (g *gateway) syncBilling(ctx context.Context) error {

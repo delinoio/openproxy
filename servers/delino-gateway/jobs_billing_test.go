@@ -107,3 +107,27 @@ func TestScheduledBilling(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestBillingClaimsOldestDuePeriod(t *testing.T) {
+	g := gateway{billing: []billingSource{
+		{Workspace: "w", Provider: "ai", Account: "first", Days: 2, IntervalMinutes: 15},
+		{Workspace: "w", Provider: "ai", Account: "second", Days: 1, IntervalMinutes: 60},
+	}}
+	var s state
+	s.space("w").Config.Providers = map[string]provider{"ai": {BaseURL: "https://api.openai.com"}}
+	start := time.Date(2026, 8, 3, 0, 0, 0, 0, time.UTC)
+	// Simulate a backlog where the first period is due again on every tick.
+	for i, want := range []struct {
+		account string
+		day     int
+	}{
+		{"first", 2}, {"first", 1}, {"second", 2},
+		{"first", 2}, {"first", 1}, {"first", 2}, {"second", 2},
+	} {
+		now := start.Add(time.Duration(i) * 15 * time.Minute)
+		src, st, ok := g.claimBilling(&s, now)
+		if !ok || src.Account != want.account || st.From.Day() != want.day || st.Account != "ai/"+want.account {
+			t.Fatalf("tick %d: got %q, %+v, %t, want %+v", i, src.Account, st, ok, want)
+		}
+	}
+}

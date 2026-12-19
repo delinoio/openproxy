@@ -263,20 +263,26 @@ func (st Statement) syncID() string {
 	return st.Account + "@" + st.From.UTC().Format(time.DateOnly)
 }
 
+// StatementDue returns the last attempt and whether the interval has elapsed.
+// A zero time identifies a period that no worker has tried yet.
+func (s *State) StatementDue(ws string, st Statement, now time.Time, interval time.Duration) (time.Time, bool) {
+	last := s.StatementSync[ws][st.syncID()].LastAttempt
+	return last, last.IsZero() || !now.Before(last.Add(interval))
+}
+
 // Persist the attempt before I/O. A stopped worker leaves a failed refresh
 // that another replica can claim at the next configured interval.
 func (s *State) ClaimStatement(ws string, st Statement, now time.Time, interval time.Duration) bool {
+	if _, due := s.StatementDue(ws, st, now, interval); !due {
+		return false
+	}
 	if s.StatementSync == nil {
 		s.StatementSync = map[string]map[string]SyncStatus{}
 	}
 	if s.StatementSync[ws] == nil {
 		s.StatementSync[ws] = map[string]SyncStatus{}
 	}
-	id := st.syncID()
-	if last := s.StatementSync[ws][id].LastAttempt; !last.IsZero() && now.Before(last.Add(interval)) {
-		return false
-	}
-	s.StatementSync[ws][id] = SyncStatus{From: st.From, LastAttempt: now, Failed: true}
+	s.StatementSync[ws][st.syncID()] = SyncStatus{From: st.From, LastAttempt: now, Failed: true}
 	return true
 }
 
