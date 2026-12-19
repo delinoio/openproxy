@@ -234,6 +234,7 @@ func (p fragments) call(group string, fn map[string]any) {
 // inspect every field with fully assembled tool names. Restore each native
 // name delta before encoding. Move masked text to the first fragment so that
 // downstream concatenation yields the filtered string without splitting UTF-8.
+// Tool argument fragments are checked only in assembled form.
 func (p fragments) check(g *inspector) (func(), error) {
 	var undo []func()
 	for _, fields := range p {
@@ -284,6 +285,17 @@ func (p fragments) check(g *inspector) (func(), error) {
 				f.obj[f.key] = ""
 			}
 			fields[0].obj[fields[0].key] = value
+		}
+		if isArguments(fields[0]) {
+			// The assembled arguments are already filtered as one JSON document.
+			// A single fragment can parse as JSON, or a text mask can split a
+			// JSON token, only because of provider chunk boundaries. Hide the
+			// fragments from the object walker and put them back before encoding.
+			for _, f := range fields {
+				filtered := f.obj[f.key]
+				delete(f.obj, f.key)
+				undo = append(undo, func() { f.obj[f.key] = filtered })
+			}
 		}
 	}
 	return func() {
